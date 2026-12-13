@@ -1,73 +1,89 @@
-# postgres
+# 🐘 dockgres
 
-Self-hosted Docker PostgreSQL instance shared across multiple apps. Each app gets its own database and owner role. Apps consume a single `DATABASE_URL`; this repo handles provisioning.
+One self-hosted Postgres in Docker, shared by all your apps.
+Each app gets its **own database + owner role**, and consumes a single `DATABASE_URL`.
 
-Runs `pgvector/pgvector:0.8.1-pg17` — Postgres 17 with the `vector` extension available. The cluster is initialised with the `C.UTF-8` locale.
+- 🧩 **Image:** `pgvector/pgvector:0.8.1-pg17` (Postgres 17 + `vector`)
+- 🌐 **Locale:** `C.UTF-8`
+- 🔒 **Port:** `127.0.0.1:5432` only
 
-## Requirements
+```
+┌──────────── host / VPS ────────────┐
+│                                    │
+│  app (pnpm dev) ──► localhost:5432 │
+│                         │          │
+│  app container ──► postgres:5432   │
+│   (shared-pg network)   │          │
+│                         ▼          │
+│              ┌──────────────────┐  │
+│              │ postgres         │  │
+│              │  ├─ db: app_a    │  │
+│              │  ├─ db: app_b    │  │
+│              │  └─ db: …        │  │
+│              └──────────────────┘  │
+└────────────────────────────────────┘
+```
+
+## 📋 Requirements
 
 - Docker + Docker Compose
-- bash + `openssl` (for the provisioning script — Windows users: WSL or Git Bash)
+- bash + `openssl` (Windows: WSL or Git Bash)
 
-## Quickstart (local)
+## 🚀 Quickstart
 
 ```bash
-cp .env.example .env
-# edit POSTGRES_PASSWORD to something strong
+cp .env.example .env              # then set a strong POSTGRES_PASSWORD
 docker compose up -d
 ./scripts/add-app.sh myapp
 ```
 
-Copy the printed `DATABASE_URL` into the app's `.env`.
+Copy the printed `DATABASE_URL` into your app's `.env`. Done.
 
-## Adding an app
+## ➕ Add an app
 
 ```bash
 ./scripts/add-app.sh myapp
 ```
 
-Generates a random password, creates a database + owner user, enables the `vector` extension in that database, and writes `apps/myapp.env`:
+Creates a database + owner user with a random password, enables `vector`, and writes `apps/myapp.env`:
 
 ```
 DATABASE_URL=postgres://myapp:<generated>@localhost:5432/myapp
 DATABASE_URL_INTERNAL=postgres://myapp:<generated>@postgres:5432/myapp
 ```
 
-- `DATABASE_URL` — apps running on the host (e.g. `pnpm dev`).
-- `DATABASE_URL_INTERNAL` — app containers attached to the `shared-pg` Docker network.
+| Variable                | Use it when the app runs…                    |
+| ----------------------- | -------------------------------------------- |
+| `DATABASE_URL`          | on the host (e.g. `pnpm dev`)                |
+| `DATABASE_URL_INTERNAL` | in a container on the `shared-pg` network    |
 
-`apps/<name>.env` is gitignored and mode 600 (on Unix-like filesystems).
+💡 `apps/*.env` is gitignored and `chmod 600`.
 
-## Removing an app
+## ➖ Remove an app
 
 ```bash
 ./scripts/remove-app.sh myapp
 ```
 
-Drops the database, the user, and `apps/myapp.env`. Irreversible.
+⚠️ Drops the database, the user, and `apps/myapp.env`. **Irreversible.**
 
-## VPS deployment
-
-On the VPS:
+## ☁️ Deploy to a VPS
 
 ```bash
-git clone <this-repo> postgres
-cd postgres
-cp .env.example .env
-# set a strong POSTGRES_PASSWORD
+git clone <this-repo> dockgres
+cd dockgres
+cp .env.example .env              # set a strong POSTGRES_PASSWORD
 docker compose up -d
 ./scripts/add-app.sh <app>
 ```
 
-Bumping the image tag does not upgrade an already-installed extension; run `ALTER EXTENSION vector UPDATE;` per database after a bump.
-
-For each app deployed on the VPS, in the app's own `docker-compose.yml` add the shared network:
+Then join each app to the shared network in **its own** `docker-compose.yml`:
 
 ```yaml
 services:
   api:
     environment:
-      DATABASE_URL: ${DATABASE_URL}   # set to the DATABASE_URL_INTERNAL value
+      DATABASE_URL: ${DATABASE_URL}   # use the DATABASE_URL_INTERNAL value
     networks:
       - shared-pg
 
@@ -76,17 +92,25 @@ networks:
     external: true
 ```
 
-The app's container resolves `postgres` via Docker DNS on the shared network.
+The app reaches the database at `postgres:5432` via Docker DNS.
 
-## What's not here
+⚠️ Bumping the image tag doesn't upgrade installed extensions. Run per database:
 
-- **Backups.** Out of scope. The simplest path when you need them: a cron job running `pg_dump` per database and shipping the output offsite (S3, B2). When backups become load-bearing, you've probably outgrown self-hosting — consider Supabase / Neon / RDS at that point.
-- **Postgres extensions beyond `vector`.** `vector` ships with the image and `add-app.sh` enables it per database. For anything else, build a custom image `FROM pgvector/pgvector:0.8.1-pg17`.
-- **TLS to Postgres.** All traffic is on localhost or a private Docker network; no public exposure.
-- **Connection pooling (PgBouncer).** Not needed at toy-app scale.
+```sql
+ALTER EXTENSION vector UPDATE;
+```
 
-## Security notes
+## 🔒 Security
 
-- The Postgres port is bound to `127.0.0.1:5432` only — never reachable from outside the host.
-- Each app has its own owner role. A leaked credential can't read other apps' data.
-- `.env` (superuser password) and `apps/*.env` (per-app credentials) are gitignored.
+- ✅ Port bound to `127.0.0.1` — never exposed publicly.
+- ✅ One owner role per app — a leaked credential can't read other apps.
+- ✅ `.env` (superuser) and `apps/*.env` (per-app) are gitignored.
+
+## 🚫 Not included
+
+| Missing          | Why / what to do                                                                 |
+| ---------------- | -------------------------------------------------------------------------------- |
+| Backups          | Cron `pg_dump` per database → ship offsite (S3, B2). Outgrown it? Try Supabase / Neon / RDS. |
+| Other extensions | Only `vector` ships. Build a custom image `FROM pgvector/pgvector:0.8.1-pg17`.   |
+| TLS              | Traffic stays on localhost or a private Docker network.                          |
+| PgBouncer        | Not needed at small scale.                                                       |
