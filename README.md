@@ -65,7 +65,7 @@ DATABASE_URL_INTERNAL=postgres://myapp:<generated>@postgres:5432/myapp
 ./scripts/remove-app.sh myapp
 ```
 
-⚠️ Drops the database, the user, and `apps/myapp.env`. **Irreversible.**
+⚠️ Drops the database, the user, and `apps/myapp.env`. **Irreversible.** Open connections to the database are terminated first — stop the app beforehand.
 
 ## ☁️ Deploy to a VPS
 

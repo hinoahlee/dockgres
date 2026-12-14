@@ -36,7 +36,8 @@ if [[ "$confirm" != "y" && "$confirm" != "Y" ]]; then
 fi
 
 docker exec -i postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres <<SQL
-DROP DATABASE IF EXISTS "$APP_NAME";
+-- FORCE terminates open sessions first (Postgres 13+).
+DROP DATABASE IF EXISTS "$APP_NAME" WITH (FORCE);
 DROP USER IF EXISTS "$APP_NAME";
 SQL
 
